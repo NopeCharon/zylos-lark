@@ -27,7 +27,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   outbound sends since 0.4.3. Inside a topic thread, in DMs and groups, the
   reply now sets `reply_in_thread: true`. Reply targets are unchanged: a
   notice for a quote-reply is still a reply to the quoted message (in a DM
-  too); messages without parent/root still get a base send.
+  too); messages without parent/root still get a base send. (#119)
+- **Successful attachment fallbacks are now explained in the log** (#135).
+  When Lark rejects a card (230099) and the post fallback delivers it, or a
+  recalled parent (230011) falls back to the topic root or, for a group
+  mention, to a chat send, the sender logs the original rejection code, the
+  fallback that worked and that the message was delivered once, and exits 0.
+  Lark SDK errors from the API client now go to stderr (redacted as before),
+  so for the service they appear in the PM2 error log instead of the out log.
 
 ### Changed
 - **Install no longer asks for a Verification Token in the default websocket

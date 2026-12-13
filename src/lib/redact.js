@@ -409,13 +409,13 @@ export function formatRedacted(args) {
 
 /**
  * Logger for the Lark SDK (`logger` option of Client / WSClient /
- * EventDispatcher). Same output format and streams as the SDK's default
- * logger, with every argument passed through redact().
+ * EventDispatcher). Matches the SDK's default format and streams unless
+ * errorStream is overridden, with every argument passed through redact().
  */
-export function createRedactingLogger(out = console) {
+export function createRedactingLogger(out = console, { errorStream = 'log' } = {}) {
   const f = (level, msg) => formatRedacted([`[${level}]:`, ...msg]);
   return {
-    error: (...msg) => out.log(f('error', msg)),
+    error: (...msg) => out[errorStream](f('error', msg)),
     warn: (...msg) => out.warn(f('warn', msg)),
     info: (...msg) => out.info(f('info', msg)),
     debug: (...msg) => out.debug(f('debug', msg)),

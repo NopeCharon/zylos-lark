@@ -8,14 +8,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [0.4.5] - 2026-12-13
 
 ### Fixed
-- **C4 rejection notices in DMs are no longer silently dropped.** The
-  TRY_LATER / MAYBE_LOST notice replied to `parent || root` regardless of chat
-  type, so a notice for a DM quote-reply went out as a reply-to that Lark does
-  not show in the main DM view, and a notice for a DM topic thread was sent
-  without `reply_in_thread`. Notices now follow the same routing as outbound
-  sends: p2p base-sends, except inside a topic thread, where they reply to
-  `parent || root` with `reply_in_thread: true`. Group targets are unchanged;
-  group thread replies now also set `reply_in_thread`, as outbound sends do.
+- **C4 rejection notices sent from a topic thread now stay in that thread.**
+  The TRY_LATER / MAYBE_LOST notice replied to `parent || root` (or the
+  triggering message inside a thread) without `reply_in_thread`, unlike
+  outbound sends since 0.4.3. Inside a topic thread, in DMs and groups, the
+  reply now sets `reply_in_thread: true`. Reply targets are unchanged: a
+  notice for a quote-reply is still a reply to the quoted message (in a DM
+  too); messages without parent/root still get a base send.
 
 ### Changed
 - **Install no longer asks for a Verification Token in the default websocket

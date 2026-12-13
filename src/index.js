@@ -1091,11 +1091,11 @@ function transcribeAudio(audioPath) {
 
 /**
  * Send a C4 rejection notice into the conversation; routing lives in
- * lib/reject-notice.js (p2p topic threads reply in-thread, other p2p base-send).
+ * lib/reject-notice.js (reply to parent/root, in-thread inside a topic thread).
  */
-function sendRejectNotice(chatId, errMsg, { chatType, parentId, rootId, threadId, messageId }) {
+function sendRejectNotice(chatId, errMsg, { parentId, rootId, threadId, messageId }) {
   deliverRejectNotice(
-    { chatId, text: errMsg, chatType, rootId, parentId, threadId, messageId },
+    { chatId, text: errMsg, rootId, parentId, threadId, messageId },
     { replyToMessage, sendMessage },
   ).catch(e => console.error('[lark] reject reply failed:', e.message));
 }
@@ -1195,7 +1195,7 @@ async function handleMessageEvent(event) {
     const threadRootId = threadId ? rootId : null;
     const rejectReply = createRejectReply({
       removeTyping: () => removeTypingIndicator(messageId),
-      deliver: (errMsg) => sendRejectNotice(chatId, errMsg, { chatType, parentId, rootId, threadId, messageId })
+      deliver: (errMsg) => sendRejectNotice(chatId, errMsg, { parentId, rootId, threadId, messageId })
     });
 
     if (imageKeys.length > 0) {
@@ -1369,7 +1369,7 @@ async function handleMessageEvent(event) {
     const groupRejectReply = createRejectReply({
       removeTyping: () => removeTypingIndicator(messageId),
       onStored: markCursorDelivered,
-      deliver: (errMsg) => sendRejectNotice(chatId, errMsg, { chatType, parentId, rootId, threadId, messageId })
+      deliver: (errMsg) => sendRejectNotice(chatId, errMsg, { parentId, rootId, threadId, messageId })
     });
 
     if (imageKeys.length > 0) {

@@ -5,6 +5,37 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.5] - 2026-12-13
+
+### Added
+- **Native C4 attachments** (#132). The component accepts C4 v1 stdin
+  delivery and advertises `c4_capabilities.attachments` in SKILL.md, so a
+  caption and its 1-10 attachments arrive in one delivery instead of Core's
+  per-attachment fallback. All files are preflighted and uploaded before any
+  message is sent (images up to 10 MB, files up to 30 MB). Images go with the
+  first body chunk (rich-text post for plain text, card for Markdown, with a
+  post fallback if Lark rejects the card); ordinary files follow as native
+  file messages. Topic replies use parent with a root fallback. Message create
+  and reply keep the Lark business code on HTTP 4xx (except 401/403/429) so
+  these fallbacks can trigger. The argv and attachment-free stdin paths are
+  unchanged.
+
+### Fixed
+- **C4 rejection notices sent from a topic thread now stay in that thread.**
+  The TRY_LATER / MAYBE_LOST notice replied to `parent || root` (or the
+  triggering message inside a thread) without `reply_in_thread`, unlike
+  outbound sends since 0.4.3. Inside a topic thread, in DMs and groups, the
+  reply now sets `reply_in_thread: true`. Reply targets are unchanged: a
+  notice for a quote-reply is still a reply to the quoted message (in a DM
+  too); messages without parent/root still get a base send.
+
+### Changed
+- **Install no longer asks for a Verification Token in the default websocket
+  mode** (#124). `hooks/post-install.js` prompts for the Verification Token /
+  Encrypt Key only when `transport` is `webhook`, and shows the long-connection
+  console step otherwise; SKILL.md next-steps match. The webhook-without-token
+  startup exit is unchanged.
+
 ## [0.4.4] - 2026-11-27
 
 ### Fixed

@@ -87,6 +87,8 @@ test('an HTTP 400 card rejection falls back to a post with the same image', () =
   ]);
   assert.deepEqual(result.events[2].content.en_us.content,
     [[{ tag: 'text', text: '**Caption**' }], [{ tag: 'img', image_key: 'img_fixture' }]]);
+  assert.equal(result.stdout.match(/^fixture delivery confirmed$/gm)?.length, 1);
+  assert.match(result.stderr, /^\[lark\] First attempt rejected \(code=230099\)\. Sent as a post\. Delivered once\.$/m);
 });
 
 test('an HTTP 400 parent rejection falls back to the topic root', () => {
@@ -98,13 +100,17 @@ test('an HTTP 400 parent rejection falls back to the topic root', () => {
   assert.deepEqual(result.events.map(event => [event.method, event.message_id, event.reply_in_thread]), [
     ['uploadFile', undefined, undefined], ['reply', 'om_parent', true], ['reply', 'om_root', true],
   ]);
+  assert.equal(result.stdout.match(/^fixture delivery confirmed$/gm)?.length, 1);
+  assert.match(result.stderr, /^\[lark\] First attempt rejected \(code=230011\)\. Replied to the topic root\. Delivered once\.$/m);
 });
 
 for (const status of [401, 403, 429, 500]) {
   test(`HTTP ${status} with a Lark code stops after one send or reply attempt`, () => {
     const card = run({ content: '**Caption**', attachments: [image], mode: `http_${status}` });
     assert.equal(card.status, 1);
-    assert.match(card.stderr, new RegExp(`status code ${status}`));
+    assert.match(card.stderr, /\[error\]:/);
+    assert.match(card.stderr, new RegExp(`Error: .*status code ${status}`));
+    assert.doesNotMatch(card.stderr, /Delivered once/);
     assert.deepEqual(card.events.map(event => event.method), ['uploadImage', 'send']);
 
     const reply = run({
@@ -112,7 +118,9 @@ for (const status of [401, 403, 429, 500]) {
       attachments: [file], mode: `http_${status}`,
     });
     assert.equal(reply.status, 1);
-    assert.match(reply.stderr, new RegExp(`status code ${status}`));
+    assert.match(reply.stderr, /\[error\]:/);
+    assert.match(reply.stderr, new RegExp(`Error: .*status code ${status}`));
+    assert.doesNotMatch(reply.stderr, /Delivered once/);
     assert.deepEqual(reply.events.map(event => [event.method, event.message_id]), [
       ['uploadFile', undefined], ['reply', 'om_parent'],
     ]);
@@ -173,6 +181,8 @@ test('send failure reports confirmed deliveries and never falls back to a topic 
   const topic = run({ endpoint_id: 'oc_fixture|type:group|root:om_root|parent:om_parent|thread:omt_fixture',
     attachments: [file], mode: 'topic_failure' });
   assert.equal(topic.status, 1);
+  assert.match(topic.stderr, /root deleted/);
+  assert.doesNotMatch(topic.stderr, /Delivered once/);
   assert.deepEqual(topic.events.map(event => event.method), ['uploadFile', 'reply', 'reply']);
 });
 

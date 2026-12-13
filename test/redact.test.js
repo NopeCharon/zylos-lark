@@ -175,7 +175,7 @@ test('redact() keeps SDK-style error arrays readable', () => {
 function captureOut() {
   const lines = [];
   const rec = (stream) => (...args) => lines.push({ stream, text: util.format(...args) });
-  return { lines, out: { log: rec('log'), warn: rec('warn'), info: rec('info'), debug: rec('debug'), trace: rec('trace') } };
+  return { lines, out: { log: rec('log'), error: rec('error'), warn: rec('warn'), info: rec('info'), debug: rec('debug'), trace: rec('trace') } };
 }
 
 test('createRedactingLogger keeps the SDK default format/streams and redacts arguments', () => {
@@ -196,7 +196,7 @@ test('createRedactingLogger keeps the SDK default format/streams and redacts arg
 test('the SDK Client uses the redacting logger: a failed tenant-token fetch logs no secret', async (t) => {
   const { lines, out } = captureOut();
   // Route the redacting logger created inside getClient() to our capture.
-  const saved = { log: console.log, warn: console.warn, info: console.info, debug: console.debug, trace: console.trace };
+  const saved = { log: console.log, error: console.error, warn: console.warn, info: console.info, debug: console.debug, trace: console.trace };
   Object.assign(console, out);
   try {
     resetClient();
@@ -210,7 +210,7 @@ test('the SDK Client uses the redacting logger: a failed tenant-token fetch logs
     resetClient();
   }
   const text = lines.map(l => l.text).join('\n');
-  assert.ok(text.includes('[error]:'), `SDK logged nothing:\n${text}`);
+  assert.ok(lines.some(line => line.stream === 'error' && line.text.includes('[error]:')), `SDK logged no error to stderr:\n${text}`);
   assert.ok(text.includes('ECONNREFUSED'));
   assertNoSecrets(text);
 });

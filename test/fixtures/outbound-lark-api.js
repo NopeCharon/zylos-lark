@@ -38,15 +38,27 @@ function captureSend(method, { path, data }) {
   }
   if ((data.msg_type === 'interactive' || path?.message_id === 'om_parent') && mode?.startsWith('http_')) {
     const status = Number(mode.slice(5));
-    throw Object.assign(new Error(`Request failed with status code ${status}`), {
-      response: { status, data: { code: 230099, msg: 'Lark rejected the message' } },
-    });
+    const code = path?.message_id === 'om_parent' ? 230011 : 230099;
+    throw new axios.AxiosError(`Request failed with status code ${status}`, axios.AxiosError.ERR_BAD_REQUEST,
+      { method: 'POST' }, {}, { status, data: { code, msg: 'Lark rejected the message' } });
   }
   if (method === 'reply' && path.message_id === 'om_parent') return { code: 1, msg: 'parent deleted' };
   if (mode === 'topic_failure' && path?.message_id === 'om_root') return { code: 1, msg: 'root deleted' };
   if (mode === 'send_failure' && ++messageCount === 2) return { code: 1, msg: 'send denied' };
+  if (mode?.startsWith('http_')) console.log('fixture delivery confirmed');
   return { code: 0, data: { message_id: 'om_sent' } };
 }
 
-client.im.message.reply = async data => captureSend('reply', data);
-client.im.message.create = async data => captureSend('send', data);
+if (mode?.startsWith('http_')) {
+  // Exercise real SDK calls and logging, substituting only the HTTP request.
+  client.tokenManager.getTenantAccessToken = async () => 'fixture';
+  client.httpInstance.request = async ({ url, data }) => {
+    const reply = /\/messages\/([^/]+)\/reply$/.exec(url);
+    if (reply) return captureSend('reply', { path: { message_id: reply[1] }, data });
+    if (url.endsWith('/messages')) return captureSend('send', { data });
+    throw new Error('Unexpected SDK request');
+  };
+} else {
+  client.im.message.reply = async data => captureSend('reply', data);
+  client.im.message.create = async data => captureSend('send', data);
+}

@@ -374,12 +374,19 @@ async function sendAttachmentMessage(part, isFirstChunk) {
   const target = chooseReplyTarget(parsedEndpoint, { isFirstChunk });
   if (target) {
     const destinations = root && target !== root ? [target, root] : [target];
+    let rejectedCode;
     for (const destination of destinations) {
       const result = await replyToMessage(destination, part.content, part.type, threadOpts());
-      if (result.success) return result;
+      if (result.success) {
+        if (rejectedCode !== undefined) {
+          console.warn(`[lark] First attempt rejected (code=${rejectedCode}). Replied to the topic root. Delivered once.`);
+        }
+        return result;
+      }
       // A transport failure has an unknown delivery outcome. Retrying could duplicate it.
       if (result.code === undefined) return result;
       if (destination === destinations.at(-1) && (root || thread)) return result;
+      rejectedCode = result.code;
     }
   } else if (root || thread) {
     return { success: false, message: 'The topic has no usable reply target' };
@@ -439,7 +446,11 @@ async function sendWithAttachments(text, entries) {
   for (const [index, part] of parts.entries()) {
     let result = await sendAttachmentMessage(part, index === 0);
     if (!result.success && part.fallback && Number.isInteger(result.code) && result.code !== 0) {
+      const rejectedCode = result.code;
       result = await sendAttachmentMessage(part.fallback, index === 0);
+      if (result.success) {
+        console.warn(`[lark] First attempt rejected (code=${rejectedCode}). Sent as a post. Delivered once.`);
+      }
     }
     if (!result.success) {
       throw new Error(`Lark attachment delivery stopped at message ${index + 1}/${parts.length}. ` +

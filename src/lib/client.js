@@ -47,7 +47,7 @@ export function getClient() {
     domain: DOMAIN_MAP[cfg.domain] || lark.Domain.Lark,
     // The SDK's default logger prints caught AxiosErrors verbatim, including
     // the tenant-token request body (app_secret). See src/lib/redact.js.
-    logger: createRedactingLogger(),
+    logger: createRedactingLogger(console, { errorStream: 'error' }),
   });
 
   return clientInstance;

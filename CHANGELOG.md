@@ -27,7 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   outbound sends since 0.4.3. Inside a topic thread, in DMs and groups, the
   reply now sets `reply_in_thread: true`. Reply targets are unchanged: a
   notice for a quote-reply is still a reply to the quoted message (in a DM
-  too); messages without parent/root still get a base send. (#119)
+  too); messages outside a topic thread that have no parent/root still get a
+  base send. (#119)
 - **Successful attachment fallbacks are now explained in the log** (#135).
   When Lark rejects a card with a business error code (e.g. 230099) and the
   post fallback delivers it, or a rejected reply parent (e.g. recalled,

@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.4.5] - 2026-12-13
 
+### Added
+- **Native C4 attachments** (#132). The component accepts C4 v1 stdin
+  delivery and advertises `c4_capabilities.attachments` in SKILL.md, so a
+  caption and its 1-10 attachments arrive in one delivery instead of Core's
+  per-attachment fallback. All files are preflighted and uploaded before any
+  message is sent (images up to 10 MB, files up to 30 MB). Images go with the
+  first body chunk (rich-text post for plain text, card for Markdown, with a
+  post fallback if Lark rejects the card); ordinary files follow as native
+  file messages. Topic replies use parent with a root fallback. Message create
+  and reply keep the Lark business code on HTTP 4xx (except 401/403/429) so
+  these fallbacks can trigger. The argv and attachment-free stdin paths are
+  unchanged.
+
 ### Fixed
 - **C4 rejection notices sent from a topic thread now stay in that thread.**
   The TRY_LATER / MAYBE_LOST notice replied to `parent || root` (or the

@@ -104,6 +104,19 @@ test('an HTTP 400 parent rejection falls back to the topic root', () => {
   assert.match(result.stderr, /^\[lark\] First attempt rejected \(code=230011\)\. Replied to the topic root\. Delivered once\.$/m);
 });
 
+test('an HTTP 400 group reply rejection falls back to sending in the chat', () => {
+  const result = run({
+    endpoint_id: 'oc_fixture|type:group|msg:om_parent',
+    attachments: [file], mode: 'http_400',
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(result.events.map(event => [event.method, event.message_id, event.receive_id]), [
+    ['uploadFile', undefined, undefined], ['reply', 'om_parent', undefined], ['send', undefined, 'oc_fixture'],
+  ]);
+  assert.equal(result.stdout.match(/^fixture delivery confirmed$/gm)?.length, 1);
+  assert.match(result.stderr, /^\[lark\] First attempt rejected \(code=230011\)\. Sent to the chat instead\. Delivered once\.$/m);
+});
+
 for (const status of [401, 403, 429, 500]) {
   test(`HTTP ${status} with a Lark code stops after one send or reply attempt`, () => {
     const card = run({ content: '**Caption**', attachments: [image], mode: `http_${status}` });

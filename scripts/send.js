@@ -372,9 +372,9 @@ async function sendMedia(type, filePath) {
 async function sendAttachmentMessage(part, isFirstChunk) {
   const { chatId, root, thread } = parsedEndpoint;
   const target = chooseReplyTarget(parsedEndpoint, { isFirstChunk });
+  let rejectedCode;
   if (target) {
     const destinations = root && target !== root ? [target, root] : [target];
-    let rejectedCode;
     for (const destination of destinations) {
       const result = await replyToMessage(destination, part.content, part.type, threadOpts());
       if (result.success) {
@@ -391,7 +391,11 @@ async function sendAttachmentMessage(part, isFirstChunk) {
   } else if (root || thread) {
     return { success: false, message: 'The topic has no usable reply target' };
   }
-  return sendMessage(chatId, part.content, 'chat_id', part.type);
+  const result = await sendMessage(chatId, part.content, 'chat_id', part.type);
+  if (result.success && rejectedCode !== undefined) {
+    console.warn(`[lark] First attempt rejected (code=${rejectedCode}). Sent to the chat instead. Delivered once.`);
+  }
+  return result;
 }
 
 function attachmentPost(text, images) {

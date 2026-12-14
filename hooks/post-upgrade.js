@@ -18,6 +18,7 @@ import fs from 'fs';
 import path from 'path';
 import { execSync } from 'child_process';
 import { fileURLToPath } from 'url';
+import { DATA_DIR } from '../src/lib/config.js';
 import {
   installLarkCliBinary,
   installLarkCliSkills,
@@ -98,8 +99,6 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const SKILL_DIR = path.resolve(__dirname, '..');
 
-const HOME = process.env.HOME;
-const DATA_DIR = path.join(HOME, 'zylos/components/lark');
 const configPath = path.join(DATA_DIR, 'config.json');
 
 console.log('[post-upgrade] Running lark-specific migrations...\n');

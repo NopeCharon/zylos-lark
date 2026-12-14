@@ -1,15 +1,15 @@
 /**
  * Configuration loader for zylos-lark
  *
- * Loads config from ~/zylos/components/lark/config.json
+ * Loads config from components/lark/config.json under the Zylos root.
  * Secrets from ~/zylos/.env (LARK_APP_ID, LARK_APP_SECRET)
  */
 
 import fs from 'fs';
 import path from 'path';
 
-const HOME = process.env.HOME;
-export const DATA_DIR = path.join(HOME, 'zylos/components/lark');
+const ZYLOS_DIR = process.env.ZYLOS_DIR || path.join(process.env.HOME, 'zylos');
+export const DATA_DIR = path.join(ZYLOS_DIR, 'components', 'lark');
 export const CONFIG_PATH = path.join(DATA_DIR, 'config.json');
 
 // Default configuration

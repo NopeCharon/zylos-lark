@@ -2,12 +2,12 @@
 name: lark
 version: 0.4.5
 description: >-
-  Lark (international) communication channel; for Feishu (飞书, China) use the
-  feishu component. Use when replying to or sending messages and media (images,
-  files) to Lark users or groups, managing DM or group access control,
-  configuring the bot, troubleshooting Lark webhook or service issues, or
-  operating Lark docs, sheets, calendar, tasks, mail, drive, wiki and more via
-  the bundled lark-cli.
+  Lark (international) channel; for Feishu (飞书, China) use the feishu
+  component. Use to reply to or send messages and media to Lark users or groups,
+  manage DM or group access, configure the bot, troubleshoot webhook or service
+  issues, or operate Lark via the bundled lark-cli: docs, sheets, slides, Base,
+  calendar, tasks, mail, drive, wiki, OKR, approval, attendance, video meetings,
+  minutes, Miaoda/Spark apps, OpenAPI.
 type: communication
 
 c4:

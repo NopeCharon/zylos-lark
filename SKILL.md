@@ -2,19 +2,12 @@
 name: lark
 version: 0.4.5
 description: >-
-  Lark (international) communication channel.
-  For Feishu (飞书, China) use the separate feishu component instead.
-  Use when: (1) replying to Lark messages (DM or group @mentions),
-  (2) sending proactive messages or media (images, files) to Lark users or groups,
-  (3) managing DM access control (dmPolicy: open/allowlist/owner, dmAllowFrom list),
-  (4) managing group access control (groupPolicy, per-group allowFrom, smart/mention modes),
-  (5) operating Lark productivity surfaces via the bundled lark-cli — documents, sheets, slides,
-  multidim Base, calendar, tasks, mail, drive, wiki, OKR, approval, attendance,
-  video conferencing, minutes, Miaoda/Spark apps, native OpenAPI explorer
-  (see "Bundled Capability Modules" in SKILL.md body — full module index under references/),
-  (6) configuring the bot (admin CLI, markdown card settings, verification token),
-  (7) troubleshooting Lark webhook or service issues.
-  Config at ~/zylos/components/lark/config.json. Service: pm2 zylos-lark.
+  Lark (international) channel; for Feishu (飞书, China) use the feishu
+  component. Use to reply to or send messages and media to Lark users or groups,
+  manage DM or group access, configure the bot, troubleshoot webhook or service
+  issues, or operate Lark via the bundled lark-cli: docs, sheets, slides, Base,
+  calendar, tasks, mail, drive, wiki, OKR, approval, attendance, video meetings,
+  minutes, Miaoda/Spark apps, OpenAPI.
 type: communication
 
 c4:

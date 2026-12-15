@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.6] - 2026-12-15
+
+### Changed
+- **Shorter SKILL.md description** (#141). The description now carries only
+  when to use the skill and what it covers (978 → 422 bytes) and names every
+  bundled lark-cli module; the operating details stay in the skill body. Less
+  of every session's context goes to this skill before it is loaded.
+
+### Fixed
+- **Data paths follow `ZYLOS_DIR`** (#137). The data directory resolves to
+  `ZYLOS_DIR/components/lark`, falling back to `~/zylos/components/lark` as
+  before; reads, saves, the config watcher, the install/upgrade hooks, the
+  standalone PM2 working directory and logs, and the lark-cli sync marker all
+  use it. The setup hint looks up the domain under the same root. Tests set
+  their own `ZYLOS_DIR` so they no longer touch a real installation.
+
 ## [0.4.5] - 2026-12-13
 
 ### Added

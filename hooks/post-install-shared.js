@@ -24,6 +24,7 @@ import path from 'path';
 import { execSync, execFileSync } from 'child_process';
 import { parse as parseDotenv } from 'dotenv';
 import { fileURLToPath } from 'url';
+import { DATA_DIR } from '../src/lib/config.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -239,9 +240,7 @@ const FORCE_INIT_ENV = 'ZYLOS_LARK_FORCE_CLI_INIT';
 const LARK_CLI_KEYCHAIN_SERVICE = 'lark-cli';
 const LARK_CLI_MASTER_KEY_BYTES = 32; // keychain_other.go masterKeyBytes
 const LARK_CLI_MIN_ENC_BYTES = 12 + 16; // AES-GCM iv + tag
-const DEFAULT_SYNC_STATE_FILE = path.join(
-  process.env.HOME || '', 'zylos/components/lark/lark-cli-sync.json'
-);
+const DEFAULT_SYNC_STATE_FILE = path.join(DATA_DIR, 'lark-cli-sync.json');
 
 // lark-cli canonical locales and their short forms (internal/i18n/lang.go).
 // `config init --lang zh` is stored as "zh_cn".

@@ -21,8 +21,7 @@ import {
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SCRIPT = path.join(ROOT, 'scripts', 'session-group.js');
 
-// Every script run gets its own HOME, so it never touches this host's cache,
-// credentials or the Lark API.
+// Each script run uses a temporary home and component data directory.
 const tmpHome = () => fs.mkdtempSync(path.join(os.tmpdir(), 'lark-session-group-'));
 const cacheFileIn = home => path.join(home, 'zylos/components/lark/chat-type-cache.json');
 const tmpCachePath = () => path.join(tmpHome(), 'chat-type-cache.json');
@@ -126,7 +125,13 @@ test('throws on non-string input', () => {
 });
 
 // Query script agrees with the inbound mapping
-const scriptEnv = home => ({ ...process.env, HOME: home, LARK_APP_ID: '', LARK_APP_SECRET: '' });
+const scriptEnv = home => ({
+  ...process.env,
+  HOME: home,
+  ZYLOS_DIR: path.join(home, 'zylos'),
+  LARK_APP_ID: '',
+  LARK_APP_SECRET: '',
+});
 const runScript = (...args) => spawnSync(process.execPath, [SCRIPT, ...args],
   { encoding: 'utf8', env: scriptEnv(tmpHome()) });
 

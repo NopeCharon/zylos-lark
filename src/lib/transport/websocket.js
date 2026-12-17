@@ -62,6 +62,7 @@
  *   self-check WARNs after 2 intervals. Re-verify on every SDK upgrade.
  */
 
+import https from 'node:https';
 import path from 'node:path';
 import * as lark from '@larksuiteoapi/node-sdk';
 import { DATA_DIR } from '../config.js';
@@ -520,6 +521,16 @@ export function createWebSocketTransport(deps = {}) {
 
     const domain = DOMAIN_MAP[config?.domain] || lark.Domain.Lark;
     registerSecrets(credentials.app_secret);
+    let agent;
+    if (process.env.NODE_USE_ENV_PROXY === '1') {
+      // Node added --use-env-proxy and Agent's proxyEnv option in the same releases.
+      if (process.allowedNodeEnvironmentFlags.has('--use-env-proxy')) {
+        // ws supplies its own createConnection when no agent is provided.
+        agent = new https.Agent({ proxyEnv: process.env });
+      } else {
+        log.warn('[lark] WebSocket environment proxy unavailable: https.Agent proxyEnv requires Node.js 22.21.0+ on 22.x or 24.5.0+ on 24.x (or a newer supported major). Using the default WebSocket connection.');
+      }
+    }
     const client = new WSClient({
       appId: credentials.app_id,
       appSecret: credentials.app_secret,
@@ -527,6 +538,7 @@ export function createWebSocketTransport(deps = {}) {
       loggerLevel: lark.LoggerLevel.info,
       logger: createRedactingLogger(),
       autoReconnect: true,
+      ...(agent ? { agent } : {}),
     });
     instrument(client);
     wsClient = client;

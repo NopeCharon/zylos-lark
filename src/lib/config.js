@@ -253,5 +253,6 @@ export function getProxyConfig() {
       port: cfg.proxy.port
     };
   }
-  return false;
+  // Let axios use its default environment proxy handling.
+  return undefined;
 }

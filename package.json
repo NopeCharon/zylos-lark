@@ -1,6 +1,6 @@
 {
   "name": "zylos-lark",
-  "version": "0.4.7",
+  "version": "0.4.8",
   "description": "Lark (international) communication channel",
   "type": "module",
   "main": "src/index.js",
@@ -28,6 +28,7 @@
     "node": ">=20.0.0"
   },
   "dependencies": {
+    "@larksuite/cli": "1.0.81",
     "@larksuiteoapi/node-sdk": "1.59.0",
     "axios": "^1.22.0",
     "dotenv": "^16.4.5",

@@ -9,34 +9,22 @@
  * - Config schema migrations
  * - Data format updates
  * - lark-cli integration migration (idempotent; covers legacy installs
- *   that predate the lark-cli bundle — see docs/INTEGRATE-LARK-CLI.md §4.6.1)
+ *   that predate the lark-cli bundle)
  *
  * Note: Service restart is handled by Claude after this hook.
  */
 
 import fs from 'fs';
 import path from 'path';
-import { execSync } from 'child_process';
-import { fileURLToPath } from 'url';
+import { ensureLegacyLarkCli } from './legacy-lark-cli.js';
 import { DATA_DIR } from '../src/lib/config.js';
 import {
   installLarkCliBinary,
-  installLarkCliSkills,
+  readCoreVersion,
   syncCredentialsToLarkCli,
 } from './post-install-shared.js';
 
 const MIN_CORE_VERSION = '0.5.0';
-
-function readCoreVersion() {
-  try {
-    return execSync('zylos --version', {
-      encoding: 'utf8',
-      stdio: ['ignore', 'pipe', 'ignore'],
-    }).trim();
-  } catch {
-    return null;
-  }
-}
 
 function semverGt(a, b) {
   const pa = a.split('.').map((n) => parseInt(n, 10) || 0);
@@ -56,7 +44,9 @@ function semverGt(a, b) {
 // also aborts, since continuing on an incompatible core would leave a
 // half-upgraded state.
 const coreVersion = readCoreVersion();
-if (!coreVersion) {
+if (coreVersion === undefined) {
+  console.log('[post-upgrade] zylos command unavailable; skipping Core version check.');
+} else if (!coreVersion) {
   console.error(
     `[post-upgrade] zylos-lark requires zylos-core > ${MIN_CORE_VERSION}, but \`zylos --version\` could not be read.`
   );
@@ -65,7 +55,7 @@ if (!coreVersion) {
   );
   process.exit(1);
 }
-if (!semverGt(coreVersion, MIN_CORE_VERSION)) {
+if (coreVersion !== undefined && (!/^\d+\.\d+\.\d+/.test(coreVersion) || !semverGt(coreVersion, MIN_CORE_VERSION))) {
   console.error(
     `[post-upgrade] zylos-lark requires zylos-core > ${MIN_CORE_VERSION}, found ${coreVersion}.`
   );
@@ -95,9 +85,6 @@ function atomicWriteJSON(filePath, obj) {
   }
 }
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const SKILL_DIR = path.resolve(__dirname, '..');
 
 const configPath = path.join(DATA_DIR, 'config.json');
 
@@ -357,11 +344,8 @@ if (fs.existsSync(configPath)) {
 
 // lark-cli integration migration
 //
-// Legacy zylos-lark installs (pre-bundle) have only .env credentials and
-// no lark-cli on PATH / no references/. This block brings them in line
-// with the current install layout. All three steps are idempotent:
-//   - installLarkCliBinary:    no-op when `lark-cli` is already on PATH
-//   - installLarkCliSkills:    no-op when references/lark-im/SKILL.md exists
+// Verify the component-owned CLI and synchronize credentials idempotently:
+//   - installLarkCliBinary:    verify that the bundled CLI can run
 //   - syncCredentialsToLarkCli: re-runs `lark-cli config init` only when
 //                                appId / brand / lang / secret changed, so
 //                                secret rotations propagate after `zylos
@@ -377,7 +361,7 @@ if (fs.existsSync(configPath)) {
 console.log('\nEnsuring lark-cli integration is in place...');
 try {
   installLarkCliBinary();
-  installLarkCliSkills(SKILL_DIR);
+  ensureLegacyLarkCli(coreVersion);
   syncCredentialsToLarkCli();
 } catch (err) {
   console.error('lark-cli integration migration failed:', err.message);

@@ -2,20 +2,8 @@
 /**
  * Shared helpers for post-install and post-upgrade hooks.
  *
- * Three idempotent steps that integrate lark-cli into zylos-lark:
- *   1. installLarkCliBinary()           - probe + version check + install/upgrade
- *   2. installLarkCliSkills(skillDir)   - probe + version check + install/upgrade
- *   3. syncCredentialsToLarkCli(opts)   - read the Zylos .env, delegate to
- *                                          `lark-cli config init --app-secret-stdin`
- *                                          (skipped when unchanged; preserves
- *                                          logged-in users)
- *
- * The target lark-cli version is read from package.json `larkCli.version`,
- * falling back to a hardcoded minimum for backward compatibility with
- * package.json files that predate the `larkCli` field.
- *
+ * Verify the component-owned lark-cli and synchronize its credentials.
  * Each function throws on failure; the caller decides whether to abort.
- * See docs/INTEGRATE-LARK-CLI.md (§4.2, §4.6.1) for the design rationale.
  */
 
 import crypto from 'crypto';
@@ -29,193 +17,43 @@ import { DATA_DIR, ENV_PATH } from '../src/lib/config.js';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const LARK_CLI_NPM_PACKAGE = '@larksuite/cli';
-const FALLBACK_VERSION = '1.0.41';
-const XC_SKILLS_SOURCE = 'https://github.com/larksuite/cli';
-const EXPECTED_SUB_SKILLS = Object.freeze([
-  'lark-apps',
-  'lark-approval',
-  'lark-attendance',
-  'lark-base',
-  'lark-calendar',
-  'lark-contact',
-  'lark-doc',
-  'lark-drive',
-  'lark-event',
-  'lark-im',
-  'lark-mail',
-  'lark-markdown',
-  'lark-minutes',
-  'lark-note',
-  'lark-okr',
-  'lark-openapi-explorer',
-  'lark-shared',
-  'lark-sheets',
-  'lark-skill-maker',
-  'lark-slides',
-  'lark-task',
-  'lark-vc',
-  'lark-vc-agent',
-  'lark-whiteboard',
-  'lark-wiki',
-  'lark-workflow-meeting-summary',
-  'lark-workflow-standup-report',
-]);
+const LARK_CLI_ENTRY = path.resolve(__dirname, '..', 'node_modules/@larksuite/cli/scripts/run.js');
 const LARK_BRAND = 'lark';
 const DEFAULT_LARK_LANG = 'zh';
 const LOG_PREFIX = '[zylos-lark]';
-const SKILLS_VERSION_FILE = '.lark-cli-version';
 
-/**
- * Read the target lark-cli version from package.json `larkCli.version`.
- * Falls back to FALLBACK_VERSION for old package.json without the field.
- */
-function getTargetVersion() {
-  try {
-    const pkg = JSON.parse(
-      fs.readFileSync(path.resolve(__dirname, '..', 'package.json'), 'utf-8')
-    );
-    return pkg.larkCli?.version || FALLBACK_VERSION;
-  } catch {
-    return FALLBACK_VERSION;
-  }
-}
+export function readCoreVersion() {
+  // Core mounts the sandbox root at /zylos. A system zylos can still be on PATH.
+  if (process.env.ZYLOS_DIR === '/zylos') return undefined;
 
-function commandExists(cmd) {
   try {
-    execSync(`command -v ${cmd}`, { stdio: 'ignore' });
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
- * Get the installed lark-cli version string, or null if not installed.
- * Parses output like "lark-cli version 1.0.41" → "1.0.41".
- */
-function getInstalledVersion() {
-  try {
-    const out = execSync('lark-cli --version', {
-      encoding: 'utf-8',
+    return execSync('zylos --version', {
+      encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
     }).trim();
-    const match = out.match(/(\d+\.\d+\.\d+)/);
-    return match ? match[1] : null;
-  } catch {
+  } catch (err) {
+    if (err.status === 127) {
+      try {
+        execSync('command -v zylos', { stdio: 'ignore' });
+      } catch (lookupError) {
+        if (lookupError.status === 127 || lookupError.status === 1) return undefined;
+      }
+    }
     return null;
   }
 }
 
-/**
- * Compare two semver strings. Returns:
- *   -1 if a < b, 0 if a == b, 1 if a > b.
- */
-function semverCompare(a, b) {
-  const pa = a.split('.').map(Number);
-  const pb = b.split('.').map(Number);
-  for (let i = 0; i < 3; i++) {
-    if ((pa[i] || 0) < (pb[i] || 0)) return -1;
-    if ((pa[i] || 0) > (pb[i] || 0)) return 1;
-  }
-  return 0;
-}
-
-/**
- * Ensure the `lark-cli` binary is on PATH at the target version.
- * - Not installed → fresh install
- * - Installed but older than target → upgrade
- * - Installed at or above target → skip
- */
-export function installLarkCliBinary() {
-  const target = getTargetVersion();
-  const installed = getInstalledVersion();
-
-  if (installed) {
-    if (semverCompare(installed, target) >= 0) {
-      console.log(`${LOG_PREFIX} lark-cli ${installed} >= target ${target}, skipping`);
-      return;
-    }
-    console.log(`${LOG_PREFIX} lark-cli ${installed} < target ${target}, upgrading`);
-  } else {
-    console.log(`${LOG_PREFIX} lark-cli not found, installing ${target}`);
-  }
-
-  execSync(`npm install -g ${LARK_CLI_NPM_PACKAGE}@${target}`, { stdio: 'inherit' });
-
-  if (!commandExists('lark-cli')) {
-    throw new Error(
-      `lark-cli not found in PATH after npm install -g ${LARK_CLI_NPM_PACKAGE}@${target}`
-    );
-  }
-
-  const newVersion = getInstalledVersion();
-  console.log(`${LOG_PREFIX} lark-cli now at ${newVersion}`);
-}
-
-/**
- * Install or upgrade lark-cli's bundled Agent Skills into `<skillDir>/references/`.
- *
- * Triggers a (re-)install when:
- *   - Any sub-skill directory is missing (partial install / manual deletion)
- *   - The version marker file is absent (legacy install) or below target
- */
-export function installLarkCliSkills(skillDir) {
-  if (!skillDir) {
-    throw new Error('installLarkCliSkills: skillDir is required');
-  }
-  const target = getTargetVersion();
-  const bundlesDir = path.join(skillDir, 'references');
-  fs.mkdirSync(bundlesDir, { recursive: true });
-
-  const versionFile = path.join(bundlesDir, SKILLS_VERSION_FILE);
-
-  const findMissing = () =>
-    EXPECTED_SUB_SKILLS.filter(
-      (name) => !fs.existsSync(path.join(bundlesDir, name, 'SKILL.md'))
-    );
-
-  let installedSkillsVersion = null;
+/** Verify that the dependency installed with this component can run. */
+export function installLarkCliBinary(execFile = execFileSync) {
   try {
-    installedSkillsVersion = fs.readFileSync(versionFile, 'utf-8').trim();
-  } catch { /* missing = needs install */ }
-
-  const missing = findMissing();
-  const needsVersionUpgrade =
-    !installedSkillsVersion || semverCompare(installedSkillsVersion, target) < 0;
-
-  if (missing.length === 0 && !needsVersionUpgrade) {
-    console.log(
-      `${LOG_PREFIX} all ${EXPECTED_SUB_SKILLS.length} sub-skills present at ${installedSkillsVersion}, skipping`
-    );
-    return;
+    const version = execFile(process.execPath, [LARK_CLI_ENTRY, '--version'], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    }).trim();
+    console.log(`${LOG_PREFIX} component lark-cli: ${version}`);
+  } catch (err) {
+    throw new Error(`Cannot run component lark-cli at ${LARK_CLI_ENTRY}: ${err.message}`, { cause: err });
   }
-
-  if (needsVersionUpgrade) {
-    console.log(
-      `${LOG_PREFIX} sub-skills version ${installedSkillsVersion || '(none)'} → ${target}, upgrading`
-    );
-  }
-  if (missing.length > 0) {
-    console.log(
-      `${LOG_PREFIX} ${missing.length}/${EXPECTED_SUB_SKILLS.length} sub-skill(s) missing, repairing`
-    );
-  }
-
-  execSync(
-    `npx xc-skills@latest add ${XC_SKILLS_SOURCE}#v${target} --out "${bundlesDir}" -y`,
-    { stdio: 'inherit' }
-  );
-
-  const stillMissing = findMissing();
-  if (stillMissing.length > 0) {
-    throw new Error(
-      `installLarkCliSkills: still missing after install: ${stillMissing.join(', ')}`
-    );
-  }
-
-  fs.writeFileSync(versionFile, target + '\n');
-  console.log(`${LOG_PREFIX} sub-skills updated to ${target}`);
 }
 
 // ---------------------------------------------------------------------------
@@ -476,6 +314,20 @@ function writeSyncState(stateFile, { appId, brand, appSecret }) {
   fs.chmodSync(stateFile, 0o600);
 }
 
+function readLarkCliCredentials({ appId, appSecret, lang, envFile = ENV_PATH } = {}) {
+  if (fs.existsSync(envFile)) {
+    const parsed = parseDotenv(fs.readFileSync(envFile));
+    appId = appId || parsed.LARK_APP_ID;
+    appSecret = appSecret || parsed.LARK_APP_SECRET;
+    lang = lang || parsed.LARK_LANG;
+  }
+  appId = appId || process.env.LARK_APP_ID;
+  appSecret = appSecret || process.env.LARK_APP_SECRET;
+  lang = lang || process.env.LARK_LANG || DEFAULT_LARK_LANG;
+
+  return { appId, appSecret, lang };
+}
+
 /**
  * Push LARK_APP_ID / LARK_APP_SECRET into lark-cli's keychain by delegating
  * to `lark-cli config init --app-secret-stdin`. The Go binary already
@@ -483,7 +335,7 @@ function writeSyncState(stateFile, { appId, brand, appSecret }) {
  * removes ~1000 lines of duplicate code and eliminates the risk of
  * schema drift between our copy and lark-cli's source of truth.
  *
- * Prerequisite: `lark-cli` must be on PATH — call installLarkCliBinary()
+ * Prerequisite: the component lark-cli dependency must be installed — call installLarkCliBinary()
  * before this function.
  *
  * Resolution order (first non-empty wins per field):
@@ -521,7 +373,6 @@ function writeSyncState(stateFile, { appId, brand, appSecret }) {
  * opts.stateFile, opts.keychainDir, opts.env.
  */
 export function syncCredentialsToLarkCli(opts = {}) {
-  let { appId, appSecret, lang, envFile = ENV_PATH } = opts;
   const {
     execFile = execFileSync,
     configPath = getLarkCliConfigPath(),
@@ -531,15 +382,7 @@ export function syncCredentialsToLarkCli(opts = {}) {
   } = opts;
   const forceInit = env[FORCE_INIT_ENV] === '1';
 
-  if (fs.existsSync(envFile)) {
-    const parsed = parseDotenv(fs.readFileSync(envFile));
-    appId = appId || parsed.LARK_APP_ID;
-    appSecret = appSecret || parsed.LARK_APP_SECRET;
-    lang = lang || parsed.LARK_LANG;
-  }
-  appId = appId || process.env.LARK_APP_ID;
-  appSecret = appSecret || process.env.LARK_APP_SECRET;
-  lang = lang || process.env.LARK_LANG || DEFAULT_LARK_LANG;
+  const { appId, appSecret, lang } = readLarkCliCredentials(opts);
 
   if (!appId || !appSecret) {
     console.warn(
@@ -588,7 +431,8 @@ export function syncCredentialsToLarkCli(opts = {}) {
   // the user list: restore in both cases, then rethrow.
   let initError = null;
   try {
-    execFile('lark-cli', [
+    execFile(process.execPath, [
+      LARK_CLI_ENTRY,
       'config', 'init',
       '--app-id', appId,
       '--app-secret-stdin',
@@ -640,4 +484,77 @@ export function syncCredentialsToLarkCli(opts = {}) {
   }
 
   return result;
+}
+
+const STARTUP_TIMEOUT_MS = 30_000;
+
+/** Only initialize a missing profile in the current CLI home. Run outside the service event loop. */
+export function ensureLarkCliConfigured({ platform = process.platform, execFile = execFileSync, timeoutMs = STARTUP_TIMEOUT_MS } = {}) {
+  if (platform !== 'linux') return 'skipped';
+
+  const deadline = performance.now() + timeoutMs;
+  const remaining = () => Math.max(0, deadline - performance.now());
+  const warn = reason => {
+    console.warn(`${LOG_PREFIX} lark-cli startup setup: ${reason}`);
+    return 'warned';
+  };
+
+  try {
+    const credentials = readLarkCliCredentials();
+    const { appId, appSecret, lang } = credentials;
+    if (!appId || !appSecret) {
+      console.warn(`${LOG_PREFIX} lark-cli startup setup skipped because app credentials are missing`);
+      return 'skipped';
+    }
+
+    const configPath = path.resolve(getLarkCliConfigPath());
+    const directory = path.dirname(configPath);
+    fs.mkdirSync(directory, { recursive: true, mode: 0o700 });
+    const dirFd = fs.openSync(directory, 'r');
+    try {
+      // Both components may share this directory. Keep the lock through the write.
+      execFileSync('/usr/bin/flock', ['-x', '-w', String(remaining() / 1000), '3'], {
+        stdio: ['ignore', 'ignore', 'ignore', dirFd],
+      });
+      if (!remaining()) return warn('timed out waiting for the configuration lock');
+      const runCli = (file, args, options) => {
+        const budgetMs = remaining();
+        if (budgetMs <= 0) throw new Error('startup deadline reached');
+        // The timeout process inherits the lock while it supervises the CLI group.
+        return execFile('/usr/bin/timeout', ['--signal=KILL', `${budgetMs / 1000}s`, file, ...args], {
+          ...options, stdio: ['pipe', 'ignore', 'ignore', dirFd],
+        });
+      };
+
+      const config = readLarkCliConfig(configPath);
+      if (config.status === 'invalid') return warn('existing configuration is unreadable. See SKILL.md for recovery.');
+      const apps = config.data?.apps ?? [];
+      const app = apps.find(candidate => candidate && (!candidate.name || candidate.name === 'lark'));
+      if (app) {
+        if (app.appId === appId && larkCliSecretStorePresent(getLarkCliKeychainDir(), appId)) {
+          return 'present';
+        }
+        return warn('the existing profile has a different app ID or missing keychain files. See the lark-cli credentials section in SKILL.md to resync manually.');
+      }
+      // The CLI keychain stores app secrets by app ID across profiles.
+      if (apps.some(candidate => candidate?.appId === appId)) {
+        return warn('another profile already uses this app ID');
+      }
+      if (apps.length > 0) {
+        runCli(process.execPath, [
+          LARK_CLI_ENTRY, 'profile', 'add', '--name', 'lark',
+          '--app-id', appId, '--app-secret-stdin', '--brand', LARK_BRAND, '--lang', lang, '--use',
+        ], { input: appSecret + '\n' });
+      } else {
+        syncCredentialsToLarkCli({ ...credentials, execFile: runCli });
+      }
+      return 'filled';
+    } finally {
+      fs.closeSync(dirFd);
+    }
+  } catch (error) {
+    // Child errors may include unsanitized CLI output.
+    const timedOut = !remaining() || error?.signal === 'SIGKILL' || error?.status === 137;
+    return warn(timedOut ? 'configuration timed out' : 'configuration could not be initialized');
+  }
 }
